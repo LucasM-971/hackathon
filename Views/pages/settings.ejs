@@ -1,0 +1,100 @@
+<%
+    const displayName = currentUser
+        ? ((currentUser.firstname || currentUser.lastname)
+            ? `${currentUser.firstname || ''} ${currentUser.lastname || ''}`.trim()
+            : (currentUser.email || 'Mon compte'))
+        : 'Mon compte'
+
+    const roleLabel = profile?.roles?.name || currentUser?.roleName || 'user';
+%>
+
+<div class="layout-admin">
+    <aside class="sidebar">
+        <div class="logo">
+            <h1>MosiMap</h1>
+            <p>Espace utilisateur</p>
+        </div>
+
+        <nav class="nav">
+            <a href="/">Accueil</a>
+
+            <% if (isAdmin) { %>
+                <a href="/admin/dashboard">Dashboard admin</a>
+                <a href="/admin/vehicles">Véhicules</a>
+                <a href="/admin/active-sessions-map">Sessions actives</a>
+            <% } %>
+
+            <a href="/history">Historique</a>
+            <a href="/settings" class="active">Paramètres</a>
+        </nav>
+    </aside>
+
+    <main class="main">
+        <div class="topbar">
+            <div class="topbar-left">
+                <h2>Paramètres du compte</h2>
+                <p>Modifie ton profil, ton email et ton mot de passe.</p>
+            </div>
+            <div class="topbar-right">
+                <div class="user-badge"><%= displayName %></div>
+                <a href="/logout" class="logout-btn">Se déconnecter</a>
+            </div>
+        </div>
+
+        <% if (errorMessage) { %>
+            <p class="alert alert-error"><%= errorMessage %></p>
+        <% } %>
+
+        <% if (successMessage) { %>
+            <p class="alert alert-success"><%= successMessage %></p>
+        <% } %>
+
+        <div class="settings-grid">
+            <section class="card">
+                <h2>Informations du compte</h2>
+                <div class="info-list">
+                    <div><span>Nom affiché</span><strong><%= displayName %></strong></div>
+                    <div><span>Email</span><strong><%= profile?.email || currentUser?.email || '-' %></strong></div>
+                    <div><span>Rôle</span><strong><%= roleLabel %></strong></div>
+                    <div><span>ID utilisateur</span><strong><%= currentUser?.id || '-' %></strong></div>
+                </div>
+            </section>
+
+            <section class="card">
+                <h2>Modifier le profil</h2>
+                <form action="/settings/profile" method="post" class="form-stack">
+                    <label>
+                        Prénom
+                        <input type="text" name="firstname" value="<%= profile?.firstname || currentUser?.firstname || '' %>" required>
+                    </label>
+                    <label>
+                        Nom
+                        <input type="text" name="lastname" value="<%= profile?.lastname || currentUser?.lastname || '' %>" required>
+                    </label>
+                    <label>
+                        Email
+                        <input type="email" name="email" value="<%= profile?.email || currentUser?.email || '' %>" required>
+                    </label>
+                    <button type="submit" class="btn btn-primary">Enregistrer le profil</button>
+                </form>
+            </section>
+
+            <section class="card">
+                <h2>Sécurité</h2>
+                <form action="/settings/password" method="post" class="form-stack">
+                    <label>
+                        Nouveau mot de passe
+                        <input type="password" name="password" minlength="8" required>
+                    </label>
+                    <label>
+                        Confirmer le mot de passe
+                        <input type="password" name="passwordConfirm" minlength="8" required>
+                    </label>
+                    <button type="submit" class="btn btn-danger">Mettre à jour le mot de passe</button>
+                </form>
+            </section>
+        </div>
+    </main>
+</div>
+
+<style>@import url('/css/settings.css');</style>

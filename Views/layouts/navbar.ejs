@@ -1,0 +1,187 @@
+<% if (typeof useAdminSidebar === 'undefined' || !useAdminSidebar) { %>
+	<style>
+		.top-bar {
+			position: fixed;
+			top: 20px;
+			left: 20px;
+			right: 20px;
+			display: flex;
+			justify-content: flex-end;
+			align-items: center;
+			gap: 10px;
+			z-index: 1000;
+		}
+
+		.top-actions {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+		}
+
+		.circle-btn {
+			width: 44px;
+			height: 44px;
+			border-radius: 50%;
+			background: rgba(255, 255, 255, 0.08);
+			backdrop-filter: blur(20px);
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			cursor: pointer;
+			transition: 0.2s;
+		}
+
+		.circle-btn:hover {
+			background: rgba(255, 255, 255, 0.15);
+		}
+
+		.login-btn {
+			border: none;
+			background: #0A84FF;
+			color: #fff;
+			font-size: 14px;
+			font-weight: 600;
+			padding: 12px 16px;
+			border-radius: 14px;
+			cursor: pointer;
+			transition: 0.2s;
+			max-width: 210px;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		.login-btn:hover {
+			filter: brightness(1.08);
+		}
+
+		.menu-btn {
+			font-size: 22px;
+			line-height: 1;
+			border: none;
+			color: #111;
+			background: #fff;
+		}
+
+		.menu-btn:hover {
+			background: #f2f2f7;
+		}
+
+		.menu-dropdown {
+			position: fixed;
+			top: 76px;
+			right: 20px;
+			min-width: 210px;
+			background: rgba(17, 17, 17, 0.96);
+			border: 1px solid rgba(255, 255, 255, 0.12);
+			border-radius: 16px;
+			padding: 10px;
+			backdrop-filter: blur(20px);
+			-webkit-backdrop-filter: blur(20px);
+			box-shadow: 0 16px 36px rgba(0, 0, 0, 0.35);
+			z-index: 1200;
+			opacity: 0;
+			transform: translateY(-6px);
+			pointer-events: none;
+			transition: opacity 0.2s ease, transform 0.2s ease;
+		}
+
+		.menu-dropdown.open {
+			opacity: 1;
+			transform: translateY(0);
+			pointer-events: auto;
+		}
+
+		.menu-dropdown a {
+			display: block;
+			width: 100%;
+			padding: 10px 12px;
+			border-radius: 10px;
+			color: #fff;
+			text-decoration: none;
+			font-size: 14px;
+			font-weight: 500;
+			transition: background 0.2s;
+		}
+
+		.menu-dropdown a:hover {
+			background: rgba(255, 255, 255, 0.12);
+		}
+	</style>
+
+	<div class="top-bar">
+		<div class="top-actions">
+			<% if (currentUser) { %>
+				<% const userLabel = (currentUser.firstname || currentUser.lastname)
+					? `${currentUser.firstname || ''} ${currentUser.lastname || ''}`.trim()
+					: (currentUser.email || 'Mon compte') %>
+				<button class="login-btn" onclick="window.location.href='/settings'" title="<%= userLabel %>">
+					<%= userLabel %>
+				</button>
+			<% } else if (showLoginButton) { %>
+				<button class="login-btn" onclick="window.location.href='/login'">Log in</button>
+			<% } %>
+			<button id="burgerButton" class="circle-btn menu-btn" type="button" aria-label="Ouvrir le menu"
+				aria-expanded="false" aria-controls="burgerMenu">☰</button>
+		</div>
+	</div>
+
+	<nav id="burgerMenu" class="menu-dropdown" aria-hidden="true">
+		<a href="/">Accueil</a>
+		<a href="/history">Historique</a>
+		<% if (!currentUser) { %>
+			<a href="/login">Connexion</a>
+		<% } %>
+		<% if (isAdmin) { %>
+			<a href="/admin/dashboard">Dashboard admin</a>
+			<a href="/admin/active-sessions-map">Carte sessions actives</a>
+		<% } %>
+		<a href="/settings">Paramètres</a>
+		<% if (currentUser) { %>
+			<a href="/logout">Déconnexion</a>
+		<% } %>
+	</nav>
+
+	<script>
+		const burgerButton = document.getElementById('burgerButton')
+		const burgerMenu = document.getElementById('burgerMenu')
+
+		if (burgerButton && burgerMenu) {
+			const closeMenu = () => {
+				burgerMenu.classList.remove('open')
+				burgerMenu.setAttribute('aria-hidden', 'true')
+				burgerButton.setAttribute('aria-expanded', 'false')
+			}
+
+			const openMenu = () => {
+				burgerMenu.classList.add('open')
+				burgerMenu.setAttribute('aria-hidden', 'false')
+				burgerButton.setAttribute('aria-expanded', 'true')
+			}
+
+			burgerButton.addEventListener('click', (event) => {
+				event.stopPropagation()
+				const isOpen = burgerMenu.classList.contains('open')
+				if (isOpen) {
+					closeMenu()
+				} else {
+					openMenu()
+				}
+			})
+
+			burgerMenu.addEventListener('click', (event) => {
+				event.stopPropagation()
+			})
+
+			document.addEventListener('click', () => {
+				closeMenu()
+			})
+
+			document.addEventListener('keydown', (event) => {
+				if (event.key === 'Escape') {
+					closeMenu()
+				}
+			})
+		}
+	</script>
+<% } %>

@@ -1,0 +1,120 @@
+body {
+    background: radial-gradient(circle at top, #1f2937, #111827 55%, #030712 100%);
+    min-height: 100vh;
+}
+
+.auth-page {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+}
+
+.auth-card {
+    width: 100%;
+    max-width: 420px;
+    background: rgba(255, 255, 255, 0.96);
+    border-radius: 24px;
+    padding: 28px 24px;
+    box-shadow: 0 20px 45px rgba(0, 0, 0, 0.25);
+}
+
+.auth-card h1 {
+    color: #111827;
+    font-size: 28px;
+    margin-bottom: 8px;
+}
+
+.back-btn {
+    display: inline-block;
+    margin-bottom: 12px;
+    color: #0a84ff;
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 14px;
+}
+
+.back-btn:hover {
+    text-decoration: underline;
+}
+
+.auth-subtitle {
+    color: #6b7280;
+    font-size: 14px;
+    margin-bottom: 18px;
+}
+
+.auth-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.alert {
+    margin: 8px 0 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-size: 14px;
+}
+
+.alert-error {
+    color: #991b1b;
+    background: #fee2e2;
+    border: 1px solid #fecaca;
+}
+
+.alert-success {
+    color: #065f46;
+    background: #d1fae5;
+    border: 1px solid #a7f3d0;
+}
+
+.auth-form label {
+    color: #374151;
+    font-size: 14px;
+    font-weight: 600;
+    margin-top: 8px;
+}
+
+.auth-form input {
+    border: 1px solid #d1d5db;
+    border-radius: 12px;
+    padding: 12px;
+    font-size: 15px;
+    outline: none;
+}
+
+.auth-form input:focus {
+    border-color: #0a84ff;
+    box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.14);
+}
+
+.auth-form button {
+    margin-top: 14px;
+    border: none;
+    background: #0a84ff;
+    color: #fff;
+    border-radius: 12px;
+    padding: 13px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.auth-switch {
+    margin-top: 18px;
+    color: #4b5563;
+    text-align: center;
+    font-size: 14px;
+}
+
+.auth-switch a {
+    color: #0a84ff;
+    text-decoration: none;
+    font-weight: 600;
+}
+
+.auth-switch a:hover {
+    text-decoration: underline;
+}

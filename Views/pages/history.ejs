@@ -1,0 +1,249 @@
+<%
+    const allSessions = Array.isArray(sessions) ? sessions : []
+    const activeCount = allSessions.filter((session) => session.status === 'parked').length
+    const closedCount = allSessions.length - activeCount
+
+    function initials(name) {
+        const raw = String(name || '').trim()
+        if (!raw) return 'NA'
+        return raw.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() || '').join('')
+    }
+
+    function durationSeconds(startIso, endIso) {
+        if (!startIso || !endIso) return null
+        const delta = Math.floor((new Date(endIso) - new Date(startIso)) / 1000)
+        if (!Number.isFinite(delta) || delta <= 0) return 0
+        return delta
+    }
+
+    function formatDuration(startIso, endIso) {
+        const s = durationSeconds(startIso, endIso)
+        if (s === null) return '—'
+        if (s === 0) return '< 1s'
+        const h = Math.floor(s / 3600)
+        const m = Math.floor((s % 3600) / 60)
+        const sec = s % 60
+        if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m`
+        if (m > 0) return `${m}m ${String(sec).padStart(2, '0')}s`
+        return `${sec}s`
+    }
+
+    function formatDate(dateIso) {
+        if (!dateIso) return '—'
+        return new Date(dateIso).toLocaleDateString('fr-FR')
+    }
+
+    function formatTime(dateIso) {
+        if (!dateIso) return '—'
+        return new Date(dateIso).toLocaleTimeString('fr-FR')
+    }
+%>
+
+<%
+    const displayName = currentUser
+        ? ((currentUser.firstname || currentUser.lastname)
+            ? `${currentUser.firstname || ''} ${currentUser.lastname || ''}`.trim()
+            : (currentUser.email || 'Admin'))
+        : 'Admin'
+%>
+
+<div class="layout-admin">
+    <aside class="sidebar">
+        <div class="logo">
+            <h1>MosiMap</h1>
+            <p><%= isAdmin ? 'Espace administrateur' : 'Espace utilisateur' %></p>
+        </div>
+
+        <nav class="nav">
+            <a href="/">Accueil</a>
+
+            <% if (isAdmin) { %>
+                <a href="/admin/dashboard">Utilisateurs</a>
+                <a href="/admin/vehicles">Véhicules</a>
+                <a href="/admin/active-sessions-map">Sessions actives</a>
+            <% } %>
+
+            <a href="/history" class="active">Historique</a>
+            <a href="/settings">Paramètres</a>
+        </nav>
+    </aside>
+
+    <main class="main-admin">
+        <div class="topbar">
+            <div class="topbar-left">
+                <h2><%= isAdmin ? 'Historique administrateur' : 'Mon historique' %></h2>
+                <p><%= isAdmin ? 'Suivi global des stationnements de la plateforme.' : 'Suivi de tes stationnements.' %></p>
+            </div>
+            <div class="topbar-right">
+                <div class="user-badge"><%= displayName %></div>
+                <a href="/logout" class="logout-btn">Se déconnecter</a>
+            </div>
+        </div>
+
+<section class="history-page">
+    <div class="page-head">
+        <div class="page-head-left">
+            <h1>Historique des stationnements</h1>
+            <p>
+                <% if (isAdmin) { %>
+                    Vue globale des sessions de stationnement de la plateforme.
+                <% } else { %>
+                    Vue de vos sessions de stationnement.
+                <% } %>
+            </p>
+        </div>
+    </div>
+
+    <div class="kpi-strip">
+        <div class="kpi">
+            <span class="kpi-label">Total sessions</span>
+            <span class="kpi-value"><%= allSessions.length %></span>
+            <span class="kpi-sub">Historique disponible</span>
+        </div>
+        <div class="kpi active">
+            <span class="kpi-label">En cours</span>
+            <span class="kpi-value"><%= activeCount %></span>
+            <span class="kpi-sub">Actives maintenant</span>
+        </div>
+        <div class="kpi done">
+            <span class="kpi-label">Terminées</span>
+            <span class="kpi-value"><%= closedCount %></span>
+            <span class="kpi-sub">Sessions clôturées</span>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-top">
+            <span class="card-title">Sessions récentes</span>
+            <div class="filters">
+                <button class="filter-btn active" type="button" data-filter="all">Toutes</button>
+                <button class="filter-btn" type="button" data-filter="parked">En cours</button>
+                <button class="filter-btn" type="button" data-filter="left">Terminées</button>
+            </div>
+        </div>
+
+        <div class="table-scroll">
+            <table aria-label="Historique des sessions de stationnement">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <% if (isAdmin) { %>
+                            <th>Utilisateur</th>
+                        <% } %>
+                        <th>Véhicule</th>
+                        <th>Entrée</th>
+                        <th>Sortie</th>
+                        <th>Durée</th>
+                        <th>Statut</th>
+                    </tr>
+                </thead>
+                <tbody id="historyTbody">
+                    <% if (allSessions.length === 0) { %>
+                        <tr class="empty-row">
+                            <td colspan="<%= isAdmin ? 7 : 6 %>">
+                                <div class="empty">Aucune session trouvée.</div>
+                            </td>
+                        </tr>
+                    <% } %>
+
+                    <% allSessions.forEach((session) => { %>
+                        <tr data-status="<%= session.status %>">
+                            <td>
+                                <span class="cell-session"><%= String(session.id).padStart(2, '0') %></span>
+                            </td>
+
+                            <% if (isAdmin) { %>
+                                <td>
+                                    <div class="cell-user">
+                                        <div class="cell-user-avatar"><%= initials(session.userLabel) %></div>
+                                        <span class="cell-user-name"><%= session.userLabel %></span>
+                                    </div>
+                                </td>
+                            <% } %>
+
+                            <td>
+                                <div class="cell-vehicle">
+                                    <span class="vehicle-model"><%= session.vehicleLabel %></span>
+                                </div>
+                            </td>
+
+                            <td class="cell-time">
+                                <div class="time-hour"><%= formatTime(session.parked_at) %></div>
+                                <div class="time-date"><%= formatDate(session.parked_at) %></div>
+                            </td>
+
+                            <td class="cell-time">
+                                <div class="time-hour"><%= formatTime(session.left_at) %></div>
+                                <div class="time-date"><%= formatDate(session.left_at) %></div>
+                            </td>
+
+                            <td>
+                                <span class="cell-duration"><%= formatDuration(session.parked_at, session.left_at) %></span>
+                            </td>
+
+                            <td>
+                                <% if (session.status === 'parked') { %>
+                                    <span class="badge-actif">
+                                        <span class="badge-dot"></span>
+                                        Actif
+                                    </span>
+                                <% } else { %>
+                                    <span class="badge-sorti">
+                                        <span class="badge-dot"></span>
+                                        Sorti
+                                    </span>
+                                <% } %>
+                            </td>
+                        </tr>
+                    <% }) %>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="card-footer">
+            <span class="footer-count" id="countLabel"><%= allSessions.length %> session<%= allSessions.length !== 1 ? 's' : '' %></span>
+            <div class="pagination">
+                <button class="pg-btn" type="button" disabled>‹</button>
+                <button class="pg-btn active" type="button">1</button>
+                <button class="pg-btn" type="button" disabled>›</button>
+            </div>
+        </div>
+    </div>
+</section>
+
+    </main>
+</div>
+
+<style>@import url('/css/history.css');</style>
+
+<script>
+    (() => {
+        const filterButtons = Array.from(document.querySelectorAll('.filter-btn'))
+        const allRows = Array.from(document.querySelectorAll('#historyTbody tr[data-status]'))
+        const countLabel = document.getElementById('countLabel')
+
+        const updateCount = (visibleCount) => {
+            if (!countLabel) return
+            countLabel.textContent = `${visibleCount} session${visibleCount !== 1 ? 's' : ''}`
+        }
+
+        const applyFilter = (filter) => {
+            let visibleCount = 0
+            allRows.forEach((row) => {
+                const status = row.dataset.status
+                const visible = filter === 'all' || status === filter
+                row.style.display = visible ? '' : 'none'
+                if (visible) visibleCount += 1
+            })
+            updateCount(visibleCount)
+        }
+
+        filterButtons.forEach((button) => {
+            button.addEventListener('click', () => {
+                filterButtons.forEach((b) => b.classList.remove('active'))
+                button.classList.add('active')
+                applyFilter(button.dataset.filter)
+            })
+        })
+    })()
+</script>

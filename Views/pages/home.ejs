@@ -1,0 +1,515 @@
+<div id="map"></div>
+
+<div id="toast" class="toast" aria-live="polite" aria-atomic="true"></div>
+
+<div class="home-panel">
+    <div class="panel-handle"></div>
+
+    <div class="home-panel-header">
+        <h1>MosiMap</h1>
+        <p>Retrouve rapidement ta voiture</p>
+    </div>
+
+    <div class="home-actions">
+        <button id="parkBtn" class="action-btn primary" onclick="saveParking()">Se garer</button>
+    </div>
+
+    <div id="activeSessionCard" class="active-session-card" style="display: none;">
+        <p class="active-session-title">Session en cours</p>
+        <p id="activeSessionAddress" class="active-session-address">Adresse en cours de chargement...</p>
+        <div class="active-session-actions">
+            <button type="button" class="action-btn" onclick="navigateToParking()">Naviguer vers</button>
+            <button id="endSessionBtn" type="button" class="action-btn primary" onclick="endParkingSession()">Fin</button>
+        </div>
+    </div>
+
+    <p id="statusText" class="status-text">En attente de votre position...</p>
+</div>
+
+    <div id="parkingModal" class="parking-modal" aria-hidden="true">
+        <div class="parking-modal-content" role="dialog" aria-modal="true" aria-labelledby="parkingModalTitle">
+            <h2 id="parkingModalTitle">Choisir un véhicule</h2>
+            <p class="parking-modal-subtitle">Sélectionne ton véhicule avant de confirmer le stationnement.</p>
+
+            <div id="vehiclesList" class="vehicles-list"></div>
+
+            <div class="parking-modal-actions">
+                <button type="button" class="action-btn" onclick="closeParkingModal()">Annuler</button>
+                <button id="confirmParkingBtn" type="button" class="action-btn primary" onclick="confirmParking()" disabled>
+                    Confirmer
+                </button>
+            </div>
+        </div>
+    </div>
+
+<style>@import url('/css/home.css');</style>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+    const currentUserRole = '<%= currentUser ? (currentUser.roleName || "") : "" %>'
+    const statusText = document.getElementById('statusText')
+    const toast = document.getElementById('toast')
+
+    const map = L.map('map').setView([48.8566, 2.3522], 13)
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap'
+    }).addTo(map)
+
+    let userMarker = null
+    let parkingMarker = null
+    let selectedVehicleId = null
+    let toastTimeout = null
+
+    const parkingModal = document.getElementById('parkingModal')
+    const vehiclesList = document.getElementById('vehiclesList')
+    const confirmParkingBtn = document.getElementById('confirmParkingBtn')
+    const parkBtn = document.getElementById('parkBtn')
+    const activeSessionCard = document.getElementById('activeSessionCard')
+    const activeSessionAddress = document.getElementById('activeSessionAddress')
+    const endSessionBtn = document.getElementById('endSessionBtn')
+
+    let activeSession = null
+
+    function showToast(message, type = 'warning') {
+        if (!toast) {
+            return
+        }
+
+        toast.textContent = message
+        toast.className = `toast ${type}`
+        toast.classList.add('show')
+
+        if (toastTimeout) {
+            clearTimeout(toastTimeout)
+        }
+
+        toastTimeout = setTimeout(() => {
+            toast.classList.remove('show')
+        }, 2600)
+    }
+
+    function isLocalhost() {
+        return ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname)
+    }
+
+    function requestCurrentPosition(options) {
+        return new Promise((resolve, reject) => {
+            navigator.geolocation.getCurrentPosition(resolve, reject, options)
+        })
+    }
+
+    function getUserPosition() {
+        return new Promise(async (resolve, reject) => {
+            if (!navigator.geolocation) {
+                reject(new Error("La géolocalisation n'est pas disponible sur ce navigateur."))
+                return
+            }
+
+            if (!window.isSecureContext && !isLocalhost()) {
+                reject(new Error("La géolocalisation nécessite HTTPS (ou localhost)."))
+                return
+            }
+
+            const attempts = [
+                { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 },
+                { enableHighAccuracy: false, timeout: 20000, maximumAge: 60000 }
+            ]
+
+            let lastError = null
+
+            for (const options of attempts) {
+                try {
+                    const position = await requestCurrentPosition(options)
+                    resolve(position)
+                    return
+                } catch (error) {
+                    lastError = error
+                }
+            }
+
+            if (lastError && lastError.code === 1) {
+                reject(new Error("Permission de localisation refusée."))
+            } else if (lastError && lastError.code === 2) {
+                reject(new Error("Position indisponible. Vérifie Services de localisation (macOS) et réessaie en extérieur."))
+            } else if (lastError && lastError.code === 3) {
+                reject(new Error("Temps d'attente dépassé. Vérifie ton réseau et réessaie."))
+            } else {
+                reject(new Error("Erreur de géolocalisation."))
+            }
+        })
+    }
+
+    async function centerUser() {
+        try {
+            statusText.textContent = "Récupération de votre position..."
+
+            const position = await getUserPosition()
+            const { latitude, longitude } = position.coords
+
+            map.setView([latitude, longitude], 17)
+
+            if (userMarker) {
+                map.removeLayer(userMarker)
+            }
+
+            userMarker = L.marker([latitude, longitude])
+                .addTo(map)
+                .bindPopup("Vous êtes ici")
+
+            statusText.textContent = "Position trouvée."
+        } catch (error) {
+            statusText.textContent = error.message
+            console.error(error)
+            alert(error.message)
+        }
+    }
+
+    async function saveParking() {
+        if (currentUserRole === 'user') {
+            showToast('Vous devez être employé.', 'warning')
+            return
+        }
+
+        selectedVehicleId = null
+        confirmParkingBtn.disabled = true
+
+        parkingModal.classList.add('show')
+        parkingModal.setAttribute('aria-hidden', 'false')
+        vehiclesList.innerHTML = '<p class="status-text">Chargement des véhicules...</p>'
+
+        try {
+            const response = await fetch('/api/vehicles')
+            const payload = await response.json()
+
+            if (!response.ok) {
+                throw new Error(payload?.message || 'Impossible de charger les véhicules.')
+            }
+
+            renderVehicles(payload.vehicles || [])
+        } catch (error) {
+            vehiclesList.innerHTML = ''
+            statusText.textContent = error.message
+            alert(error.message)
+            closeParkingModal()
+        }
+    }
+
+    function closeParkingModal() {
+        parkingModal.classList.remove('show')
+        parkingModal.setAttribute('aria-hidden', 'true')
+    }
+
+    function escapeHtml(value) {
+        return String(value)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;')
+    }
+
+    function renderVehicles(vehicles) {
+        if (!vehicles.length) {
+            vehiclesList.innerHTML = '<p class="status-text">Aucun véhicule trouvé.</p>'
+            return
+        }
+
+        vehiclesList.innerHTML = vehicles.map((vehicle) => {
+            const safeVehicleId = escapeHtml(vehicle.id || '')
+            const safePlateNumber = escapeHtml(vehicle.plate_number || 'Plaque inconnue')
+            const safeModel = escapeHtml(vehicle.model || 'Modèle inconnu')
+
+            return `
+                <label class="vehicle-item">
+                    <input type="radio" name="selectedVehicle" value="${safeVehicleId}" onchange="selectVehicle('${safeVehicleId}')" />
+                    <div class="vehicle-meta">
+                        <span class="vehicle-plate">${safePlateNumber}</span>
+                        <span class="vehicle-model">${safeModel}</span>
+                    </div>
+                </label>
+            `
+        }).join('')
+    }
+
+    function selectVehicle(vehicleId) {
+        selectedVehicleId = vehicleId
+        confirmParkingBtn.disabled = !vehicleId
+    }
+
+    function getCoordinateLabel(latitude, longitude) {
+        return `${Number(latitude).toFixed(5)}, ${Number(longitude).toFixed(5)}`
+    }
+
+    async function reverseGeocode(latitude, longitude) {
+        try {
+            const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}`)
+            if (!response.ok) {
+                throw new Error('Adresse indisponible')
+            }
+
+            const data = await response.json()
+            return data?.display_name || `Position: ${getCoordinateLabel(latitude, longitude)}`
+        } catch (error) {
+            return `Position: ${getCoordinateLabel(latitude, longitude)}`
+        }
+    }
+
+    function setParkingMarker(latitude, longitude, options = {}) {
+        const { draggable = false, onDragEnd = null } = options
+
+        const car3DIcon = L.divIcon({
+            className: 'car-2d-marker',
+            html: `
+                <div class="car-2d" aria-label="Voiture garée">
+                    <svg class="car-2d-svg" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" role="img" aria-hidden="true">
+                        <rect x="27" y="20" width="46" height="60" rx="12" fill="#ef4444" class="car-stroke" />
+                        <rect x="33" y="27" width="34" height="20" rx="6" fill="#bfdbfe" class="car-stroke" />
+                        <rect x="33" y="51" width="34" height="20" rx="6" fill="#bfdbfe" class="car-stroke" />
+                        <line x1="33" y1="49" x2="67" y2="49" stroke="rgba(15,23,42,0.25)" stroke-width="1" />
+                        <rect x="20" y="30" width="8" height="14" rx="3" fill="#111827" />
+                        <rect x="72" y="30" width="8" height="14" rx="3" fill="#111827" />
+                        <rect x="20" y="56" width="8" height="14" rx="3" fill="#111827" />
+                        <rect x="72" y="56" width="8" height="14" rx="3" fill="#111827" />
+                        <circle cx="50" cy="75" r="2.2" fill="#fef3c7" />
+                        <rect x="43" y="20" width="14" height="2.5" rx="1.2" fill="rgba(255,255,255,0.55)" />
+                    </svg>
+                </div>
+            `,
+            iconSize: [64, 64],
+            iconAnchor: [32, 40],
+            popupAnchor: [0, -24]
+        })
+
+        if (parkingMarker) {
+            map.removeLayer(parkingMarker)
+        }
+
+        parkingMarker = L.marker([latitude, longitude], { icon: car3DIcon, draggable })
+            .addTo(map)
+            .bindPopup("Voiture garée ici")
+
+        if (draggable && typeof onDragEnd === 'function') {
+            parkingMarker.on('dragend', onDragEnd)
+        }
+    }
+
+    async function persistActiveParkingLocation(latitude, longitude) {
+        const response = await fetch('/api/parking/active/location', {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ latitude, longitude })
+        })
+
+        const payload = await response.json()
+
+        if (!response.ok) {
+            throw new Error(payload?.message || 'Impossible de mettre à jour la position.')
+        }
+
+        return payload
+    }
+
+    function renderActiveSessionCard(session, addressText) {
+        activeSession = session
+
+        if (!session) {
+            activeSessionCard.style.display = 'none'
+            parkBtn.disabled = false
+            parkBtn.textContent = 'Se garer'
+            if (parkingMarker) {
+                map.removeLayer(parkingMarker)
+                parkingMarker = null
+            }
+            return
+        }
+
+        const latitude = Number(session.latitude_in)
+        const longitude = Number(session.longitude_in)
+
+        activeSessionCard.style.display = 'block'
+        activeSessionAddress.textContent = addressText || `Position: ${getCoordinateLabel(latitude, longitude)}`
+        parkBtn.disabled = true
+        parkBtn.textContent = 'Session active'
+
+        if (userMarker) {
+            map.removeLayer(userMarker)
+            userMarker = null
+        }
+
+        if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
+            setParkingMarker(latitude, longitude, {
+                draggable: true,
+                onDragEnd: async (event) => {
+                    const newPosition = event.target.getLatLng()
+                    const previousLatitude = Number(activeSession?.latitude_in)
+                    const previousLongitude = Number(activeSession?.longitude_in)
+
+                    try {
+                        statusText.textContent = 'Mise à jour de la position...'
+                        await persistActiveParkingLocation(newPosition.lat, newPosition.lng)
+
+                        activeSession.latitude_in = newPosition.lat
+                        activeSession.longitude_in = newPosition.lng
+
+                        const addressTextAfterDrag = await reverseGeocode(newPosition.lat, newPosition.lng)
+                        activeSessionAddress.textContent = addressTextAfterDrag
+                        statusText.textContent = 'Position de parking mise à jour.'
+                    } catch (error) {
+                        if (Number.isFinite(previousLatitude) && Number.isFinite(previousLongitude)) {
+                            event.target.setLatLng([previousLatitude, previousLongitude])
+                        }
+                        statusText.textContent = error.message
+                        alert(error.message)
+                    }
+                }
+            })
+        }
+    }
+
+    async function loadActiveSession() {
+        try {
+            const response = await fetch('/api/parking/active')
+            const payload = await response.json()
+
+            if (!response.ok) {
+                throw new Error(payload?.message || 'Erreur de chargement de session.')
+            }
+
+            if (!payload.session) {
+                renderActiveSessionCard(null)
+                return
+            }
+
+            const latitude = Number(payload.session.latitude_in)
+            const longitude = Number(payload.session.longitude_in)
+            const addressText =
+                Number.isFinite(latitude) && Number.isFinite(longitude)
+                    ? await reverseGeocode(latitude, longitude)
+                    : 'Adresse indisponible'
+
+            renderActiveSessionCard(payload.session, addressText)
+            statusText.textContent = 'Session de stationnement active.'
+        } catch (error) {
+            console.error(error)
+            statusText.textContent = error.message
+        }
+    }
+
+    function navigateToParking() {
+        if (!activeSession) {
+            return
+        }
+
+        const latitude = Number(activeSession.latitude_in)
+        const longitude = Number(activeSession.longitude_in)
+
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+            alert('Coordonnées du parking indisponibles.')
+            return
+        }
+
+        window.open(
+            `https://www.google.com/maps/dir/?api=1&destination=${latitude},${longitude}&travelmode=driving`,
+            '_blank'
+        )
+    }
+
+    async function endParkingSession() {
+        if (!activeSession) {
+            return
+        }
+
+        try {
+            endSessionBtn.disabled = true
+            statusText.textContent = 'Fin de la session en cours...'
+
+            let latitude = null
+            let longitude = null
+
+            try {
+                const position = await getUserPosition()
+                latitude = position.coords.latitude
+                longitude = position.coords.longitude
+            } catch (positionError) {
+                console.warn('Position de sortie indisponible:', positionError)
+            }
+
+            const response = await fetch('/api/parking/end', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ latitude, longitude })
+            })
+
+            const payload = await response.json()
+
+            if (!response.ok) {
+                throw new Error(payload?.message || 'Impossible de terminer la session.')
+            }
+
+            renderActiveSessionCard(null)
+            statusText.textContent = 'Session terminée et ajoutée à l\'historique.'
+        } catch (error) {
+            console.error(error)
+            statusText.textContent = error.message
+            alert(error.message)
+        } finally {
+            endSessionBtn.disabled = false
+        }
+    }
+
+    async function confirmParking() {
+        if (!selectedVehicleId) {
+            return
+        }
+
+        try {
+            statusText.textContent = "Enregistrement de la position du véhicule..."
+            confirmParkingBtn.disabled = true
+
+            const position = await getUserPosition()
+            const { latitude, longitude } = position.coords
+
+            setParkingMarker(latitude, longitude)
+            parkingMarker.openPopup()
+
+            map.setView([latitude, longitude], 17)
+
+            const response = await fetch('/api/parking', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    latitude,
+                    longitude,
+                    vehicleId: selectedVehicleId
+                })
+            })
+
+            const data = await response.json()
+            if (!response.ok) {
+                throw new Error(data?.message || "Erreur lors de l'enregistrement.")
+            }
+
+            console.log(data)
+            statusText.textContent = "Position du véhicule enregistrée."
+            closeParkingModal()
+            await loadActiveSession()
+        } catch (error) {
+            statusText.textContent = error.message
+            console.error(error)
+            alert(error.message)
+        } finally {
+            confirmParkingBtn.disabled = !selectedVehicleId
+        }
+    }
+
+    centerUser()
+    loadActiveSession()
+</script>

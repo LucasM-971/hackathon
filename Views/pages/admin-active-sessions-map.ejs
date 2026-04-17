@@ -1,0 +1,135 @@
+<%
+    const displayName = currentUser
+        ? ((currentUser.firstname || currentUser.lastname)
+            ? `${currentUser.firstname || ''} ${currentUser.lastname || ''}`.trim()
+            : (currentUser.email || 'Admin'))
+        : 'Admin'
+%>
+
+<div class="layout-admin">
+    <aside class="sidebar">
+        <div class="logo">
+            <h1>Admin Dashboard</h1>
+            <p>Gestion des utilisateurs et des rôles</p>
+        </div>
+
+        <nav class="nav">
+            <a href="/">Accueil</a>
+            <a href="/admin/dashboard">Utilisateurs</a>
+            <a href="/admin/vehicles">Véhicules</a>
+            <a href="/admin/active-sessions-map" class="active">Sessions actives</a>
+            <a href="/history">Historique</a>
+            <a href="/settings">Paramètres</a>
+        </nav>
+    </aside>
+
+    <main class="main-admin">
+        <div class="topbar">
+            <div class="topbar-left">
+                <h2>Carte des sessions actives</h2>
+                <p>Visualise toutes les sessions de véhicules actuellement garés.</p>
+            </div>
+            <div class="topbar-right">
+                <div class="user-badge"><%= displayName %></div>
+                <a href="/logout" class="logout-btn">Se déconnecter</a>
+            </div>
+        </div>
+
+        <div class="admin-map-card">
+            <div class="admin-map-layout">
+                <div id="activeSessionsMap" class="map-canvas" role="region" aria-label="Carte des sessions actives"></div>
+
+                <aside class="sessions-panel" aria-label="Liste des sessions actives">
+                    <h2>Sessions actives (<%= activeSessions.length %>)</h2>
+
+                    <% if (!activeSessions || activeSessions.length === 0) { %>
+                        <p class="empty-state">Aucune session active pour le moment.</p>
+                    <% } else { %>
+                        <ul class="sessions-list">
+                            <% activeSessions.forEach((session) => { %>
+                                <li>
+                                    <button
+                                        type="button"
+                                        class="session-item"
+                                        data-lat="<%= session.latitude %>"
+                                        data-lng="<%= session.longitude %>"
+                                    >
+                                        <span class="vehicle"><%= session.vehicleLabel %></span>
+                                        <span class="user"><%= session.userLabel %></span>
+                                        <span class="date">Depuis <%= session.parkedAt ? new Date(session.parkedAt).toLocaleString('fr-FR') : '-' %></span>
+                                    </button>
+                                </li>
+                            <% }) %>
+                        </ul>
+                    <% } %>
+                </aside>
+            </div>
+        </div>
+    </main>
+</div>
+
+<style>@import url('/css/admin-active-sessions-map.css');</style>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+    const activeSessions = JSON.parse('<%- JSON.stringify(activeSessions || []).replace(/</g, "\\u003c") %>')
+
+    const map = L.map('activeSessionsMap')
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap'
+    }).addTo(map)
+
+    const markers = []
+
+    activeSessions.forEach((session) => {
+        const marker = L.marker([session.latitude, session.longitude]).addTo(map)
+        marker.bindPopup(`
+            <strong>${escapeHtml(session.vehicleLabel)}</strong><br>
+            ${escapeHtml(session.userLabel)}<br>
+            Depuis ${session.parkedAt ? new Date(session.parkedAt).toLocaleString('fr-FR') : '-'}
+        `)
+
+        markers.push({
+            marker,
+            latitude: session.latitude,
+            longitude: session.longitude
+        })
+    })
+
+    if (markers.length > 0) {
+        const bounds = L.latLngBounds(markers.map(({ latitude, longitude }) => [latitude, longitude]))
+        map.fitBounds(bounds, { padding: [30, 30] })
+    } else {
+        map.setView([46.603354, 1.888334], 6)
+    }
+
+    function escapeHtml(value) {
+        return String(value)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;')
+    }
+
+    const sessionButtons = document.querySelectorAll('.session-item')
+    sessionButtons.forEach((button) => {
+        button.addEventListener('click', () => {
+            const lat = Number(button.dataset.lat)
+            const lng = Number(button.dataset.lng)
+            if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+                return
+            }
+
+            map.setView([lat, lng], Math.max(map.getZoom(), 16), {
+                animate: true
+            })
+
+            const target = markers.find((entry) => entry.latitude === lat && entry.longitude === lng)
+            if (target) {
+                target.marker.openPopup()
+            }
+        })
+    })
+</script>

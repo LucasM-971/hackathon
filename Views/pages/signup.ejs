@@ -1,0 +1,36 @@
+<div class="auth-page">
+    <div class="auth-card">
+        <a class="back-btn" href="/">← Retour</a>
+
+        <% if (errorMessage) { %>
+            <p class="alert alert-error"><%= errorMessage %></p>
+        <% } %>
+
+        <% if (successMessage) { %>
+            <p class="alert alert-success"><%= successMessage %></p>
+        <% } %>
+
+        <form class="auth-form" action="/signup" method="post">
+            <label for="firstname">Prénom</label>
+            <input id="firstname" name="firstname" type="text" placeholder="Ton prénom" required>
+
+            <label for="lastname">Nom</label>
+            <input id="lastname" name="lastname" type="text" placeholder="Ton nom" required>
+
+            <label for="email">Email</label>
+            <input id="email" name="email" type="email" placeholder="ton@email.com" required>
+
+            <label for="password">Mot de passe</label>
+            <input id="password" name="password" type="password" placeholder="••••••••" required>
+
+            <button type="submit">S'inscrire</button>
+        </form>
+
+        <p class="auth-switch">
+            Tu as déjà un compte ?
+            <a href="/login">Connecte-toi ici</a>
+        </p>
+    </div>
+</div>
+
+<style>@import url('/css/signup.css');</style>
